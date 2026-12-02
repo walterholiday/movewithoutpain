@@ -601,7 +601,10 @@ async def get_guided(c: Caller = Depends(caller), db: Session = Depends(get_db))
         return exercise_unlocked(ex, gated=c.gated, premium=c.premium, grandfathered=grandfathered)
 
     exercises = [ex for ex in db.query(Exercise).all() if visible_to(ex, c.api_version)]
-    return guided_view(exercises, lambda ex: public_exercise(ex, unlocked(ex)), unlocked)
+    # Levels 2-3 of the Flexibility Routine are new paid content: like Sandy's
+    # new videos, they need a verified subscription (see exercise_unlocked).
+    has_premium = bool(c.premium)
+    return guided_view(exercises, lambda ex: public_exercise(ex, unlocked(ex)), unlocked, has_premium)
 
 
 @app.get("/video/{exercise_id}")
