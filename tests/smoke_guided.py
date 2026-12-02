@@ -58,6 +58,23 @@ with TestClient(main.app) as client:
     check("7 different sessions", len({tuple(orders(d)) for d in days}) == 7)
     check("all free-week days unlocked and free", all(d["unlocked"] and not d["premium"] for d in days))
     check("weekly schedule has 7 entries", len(g["weekly_schedule"]) == 7)
+    fp = g["flex_program"]
+    check("flex: three levels", [l["level"] for l in fp["levels"]] == [1, 2, 3])
+    l1 = {a["slug"]: a for a in fp["levels"][0]["areas"]}
+    check("flex: areas hips, feet-ankles, hamstrings", list(l1) == ["hips", "feet-ankles", "hamstrings"])
+    check("flex: feet & ankles has no options yet", l1["feet-ankles"]["options"] == [])
+    hips5 = l1["hips"]["options"][0]
+    check("flex: hips 5 min = 1,2,4,3,6", hips5["minutes"] == 5 and orders(hips5) == [1, 2, 4, 3, 6])
+    check("flex: every step 60 s", all(s["duration_s"] == 60 for s in hips5["steps"]))
+    hips10 = l1["hips"]["options"][1]
+    check("flex: hips 10 min has 10 steps", hips10["minutes"] == 10 and len(hips10["steps"]) == 10 and hips10["duration_s"] == 600)
+    check("flex: sides carried", hips10["steps"][1]["side"] == "right" and hips10["steps"][2]["side"] == "left")
+    check("flex: level 1 free and unlocked", all(o["unlocked"] and not o["premium"] for a in l1.values() for o in a["options"]))
+    check("flex: levels 2-3 locked for non-subscriber",
+          all(not l["unlocked"] and all(not o["unlocked"] for a in l["areas"] for o in a["options"]) for l in fp["levels"][1:]))
+    every = [o for l in fp["levels"] for a in l["areas"] for o in a["options"]]
+    check("flex: 12 options (hips + hamstrings x 2 x 3 levels)", len(every) == 12)
+    check("flex: 5 min = 5 steps, 10 min = 10 steps", all(len(o["steps"]) == o["minutes"] for o in every))
     check("daily_pacing reported", isinstance(g["daily_pacing"], bool))
 
     # Paths/today unchanged for older builds.

@@ -30,6 +30,7 @@ from typing import Callable, Optional
 
 from paths import INTRO_VIDEOS
 from programs import daily_pacing
+from flex_program import flex_view
 
 GUIDED_API_VERSION = 5
 
@@ -231,6 +232,7 @@ def guided_view(
     exercises: list,
     serialise: Callable[[object], dict],
     is_unlocked: Callable[[object], bool],
+    has_premium: bool = False,
 ) -> dict:
     """GET /guided. `exercises` are the rows this caller may see; `serialise`
     turns a row into the /today exercise payload (video ids stripped when
@@ -278,4 +280,6 @@ def guided_view(
             "days": days,
         },
         "weekly_schedule": WEEKLY_SCHEDULE,
+        # Flexibility Routine in levels (Sandy, 2026-12-02); see flex_program.py.
+        "flex_program": flex_view(by_order, serialise, is_unlocked, has_premium),
     }
