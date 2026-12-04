@@ -31,6 +31,7 @@ from typing import Callable, Optional
 from paths import INTRO_VIDEOS
 from programs import daily_pacing
 from flex_program import flex_view
+from mobility_program import mobility_view
 
 GUIDED_API_VERSION = 5
 
@@ -282,4 +283,6 @@ def guided_view(
         "weekly_schedule": WEEKLY_SCHEDULE,
         # Flexibility Routine in levels (Sandy, 2026-12-02); see flex_program.py.
         "flex_program": flex_view(by_order, serialise, is_unlocked, has_premium),
+        # Mobility Routine, Hips / Shoulders (Sandy, 2026-12-04); see mobility_program.py.
+        "mobility_program": mobility_view(has_premium),
     }

@@ -76,6 +76,28 @@ with TestClient(main.app) as client:
     check("flex: 12 options (hips + hamstrings x 2 x 3 levels)", len(every) == 12)
     check("flex: 5 min = 5 steps, 10 min = 10 steps", all(len(o["steps"]) == o["minutes"] for o in every))
     check("daily_pacing reported", isinstance(g["daily_pacing"], bool))
+    # Mobility Routine (Sandy, 2026-12-04): hidden options until the clips are on Mux.
+    import mobility_program as mp
+    saved = dict(mp.MOBILITY_PLAYBACK_IDS)
+    mp.MOBILITY_PLAYBACK_IDS.clear()
+    m0 = client.get("/guided", headers=free).json()["mobility_program"]
+    check("mobility: one level, areas hips + shoulders",
+          len(m0["levels"]) == 1 and [a["slug"] for a in m0["levels"][0]["areas"]] == ["hips", "shoulders"])
+    check("mobility: no options before upload", all(not a["options"] for a in m0["levels"][0]["areas"]))
+    mp.MOBILITY_PLAYBACK_IDS.update({k: f"pid-{k}" for k in mp.CLIPS})
+    m1 = client.get("/guided", headers=free).json()["mobility_program"]
+    ma = {a["slug"]: a for a in m1["levels"][0]["areas"]}
+    check("mobility: hips 5 and 10", [o["minutes"] for o in ma["hips"]["options"]] == [5, 10])
+    check("mobility: shoulders coming soon", ma["shoulders"]["options"] == [])
+    h5, h10 = ma["hips"]["options"]
+    check("mobility: 5 min = 5 clips, 10 min = 10 clips", len(h5["steps"]) == 5 and len(h10["steps"]) == 10)
+    check("mobility: first clip Anteversion", h5["steps"][0]["exercise"]["name_en"].startswith("Pelvic Tilts"))
+    check("mobility: hls url per step", all(s["exercise"]["hls_url"].startswith("https://stream.mux.com/pid-") for s in h10["steps"]))
+    check("mobility: free and unlocked", h5["unlocked"] and not h5["premium"])
+    check("mobility: step = clip length", h5["duration_s"] == sum(s["duration_s"] for s in h5["steps"]) and h5["steps"][0]["duration_s"] == 110)
+    check("mobility: parts 1/2", [s["part"] for s in h5["steps"]][3:] == ["1", "2"])
+    check("mobility: ids unique within option", len({s["exercise"]["id"] for s in h10["steps"]}) == 10)
+    mp.MOBILITY_PLAYBACK_IDS.clear(); mp.MOBILITY_PLAYBACK_IDS.update(saved)
 
     # Paths/today unchanged for older builds.
     r4 = client.get("/paths", headers={"X-Device-Id": "smoke-device-1", "X-MWP-Api": "4"})
