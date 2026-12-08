@@ -34,6 +34,8 @@ from entitlements import (
 from neuro import neuro_for
 from programs import PROGRAMS_API_VERSION, PROGRAM_FOR_PATH, program_view
 from guided import guided_view
+import voice
+from fastapi.responses import Response
 from coach_safety import COACH_SAFETY_RULES, mentions_pain, ensure_safety_note
 from premium_exercises import PREMIUM_EXERCISES, V1_VIDEO_UPGRADES
 from youtube_ids import YOUTUBE_IDS
@@ -605,6 +607,35 @@ async def get_guided(c: Caller = Depends(caller), db: Session = Depends(get_db))
     # new videos, they need a verified subscription (see exercise_unlocked).
     has_premium = bool(c.premium)
     return guided_view(exercises, lambda ex: public_exercise(ex, unlocked(ex)), unlocked, has_premium)
+
+
+@app.get("/voice/exercise/{exercise_id}")
+async def voice_exercise(exercise_id: int, lang: str = "en", db: Session = Depends(get_db)):
+    """The guided session's spoken coaching for one exercise (name, reps,
+    description) in the ElevenLabs voice, as MP3. 503 lets the app fall back to
+    the phone's voice. See voice.py."""
+    if lang not in ("en", "es"):
+        lang = "en"
+    ex = db.get(Exercise, exercise_id)
+    if ex is None:
+        raise HTTPException(status_code=404, detail="Unknown exercise")
+    audio = await voice.speak(voice.exercise_script(ex, lang), lang)
+    if audio is None:
+        raise HTTPException(status_code=503, detail="Voice not available")
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/voice/phrase/{key}")
+async def voice_phrase(key: str, lang: str = "en"):
+    if lang not in ("en", "es"):
+        lang = "en"
+    text = voice.PHRASES.get(key, {}).get(lang)
+    if not text:
+        raise HTTPException(status_code=404, detail="Unknown phrase")
+    audio = await voice.speak(text, lang)
+    if audio is None:
+        raise HTTPException(status_code=503, detail="Voice not available")
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=604800"})
 
 
 @app.get("/video/{exercise_id}")
