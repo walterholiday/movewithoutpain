@@ -58,6 +58,19 @@ with TestClient(main.app) as client:
     check("7 different sessions", len({tuple(orders(d)) for d in days}) == 7)
     check("all free-week days unlocked and free", all(d["unlocked"] and not d["premium"] for d in days))
     check("weekly schedule has 7 entries", len(g["weekly_schedule"]) == 7)
+    # 2026-12-09 (Brig): Levels 1-3 everywhere, Hip Mobility under Flexibility.
+    check("Hip Mobility is in Flexibility", routines["hip-mobility"]["category"] == "flexibility"
+          and "hip-mobility" in [r["slug"] for r in cats["flexibility"]["routines"]])
+    check("every category has levels 1-3, only level 1 free",
+          all([(l["level"], l["premium"]) for l in c["levels"]] == [(1, False), (2, True), (3, True)] for c in g["categories"]))
+    check("levels 2-3 locked for non-subscriber", all(not l["unlocked"] for c in g["categories"] for l in c["levels"][1:]))
+    check("level 1 routines free and unlocked",
+          all(r["unlocked"] and not r["premium"] for r in routines.values() if r["level"] == 1))
+    check("level 2+ routines premium and locked for non-subscriber",
+          all(r["premium"] and not r["unlocked"] for r in routines.values() if r["level"] > 1))
+    check("first week renamed", g["free_week"]["name_en"] == "Your first week")
+    t = client.get("/today", headers=free).json()
+    check("/today exercises carry a timer", all(isinstance(e.get("timer_s"), int) and e["timer_s"] > 0 for e in t["exercises"]))
     fp = g["flex_program"]
     check("flex: three levels", [l["level"] for l in fp["levels"]] == [1, 2, 3])
     l1 = {a["slug"]: a for a in fp["levels"][0]["areas"]}
@@ -75,6 +88,8 @@ with TestClient(main.app) as client:
     every = [o for l in fp["levels"] for a in l["areas"] for o in a["options"]]
     check("flex: 12 options (hips + hamstrings x 2 x 3 levels)", len(every) == 12)
     check("flex: 5 min = 5 steps, 10 min = 10 steps", all(len(o["steps"]) == o["minutes"] for o in every))
+    check("flex: no exercise twice in one option",
+          all(len({(st["exercise"]["order"], st["side"]) for st in o["steps"]}) == len(o["steps"]) for o in every))
     check("daily_pacing reported", isinstance(g["daily_pacing"], bool))
     # Mobility Routine (Sandy, 2026-12-04): hidden options until the clips are on Mux.
     import mobility_program as mp

@@ -110,40 +110,52 @@ CATEGORIES: list[dict] = [
     },
 ]
 
-# Sandy's routines, exercise numbers exactly as in her email.
+# Levels 1-3 in every category (Brig, 2026-12-09): Level 1 is free, Levels 2 and 3
+# are Premium. A level with no routines yet shows "Coming soon" in the app; Sandy's
+# new Mobility and Strength videos go into Levels 2 and 3 as they are filmed.
+LEVELS: list[dict] = [
+    {"level": 1, "name_en": "Beginner", "name_es": "Principiante", "premium": False},
+    {"level": 2, "name_en": "Intermediate", "name_es": "Intermedio", "premium": True},
+    {"level": 3, "name_en": "Advanced", "name_es": "Avanzado", "premium": True},
+]
+_LEVEL_PREMIUM = {lv["level"]: lv["premium"] for lv in LEVELS}
+
+# Sandy's routines, exercise numbers exactly as in her email. `level` puts each in
+# Level 1-3 of its category: routines with a Premium exercise (15-20) are Level 2.
+# Hip Mobility moved from Mobility to Flexibility (Brig, 2026-12-09).
 ROUTINES: list[dict] = [
     {
-        "slug": "hip-mobility", "category": "mobility", "steps": [1, 2, 3, 4],
+        "slug": "hip-mobility", "category": "flexibility", "level": 1, "steps": [1, 2, 3, 4],
         "name_en": "Hip Mobility", "name_es": "Movilidad de Caderas",
         "description_en": "Wake up your hips with four controlled movements.",
         "description_es": "Despierta tus caderas con cuatro movimientos controlados.",
     },
     {
-        "slug": "general-mobility", "category": "mobility", "steps": [5, 6, 17],
+        "slug": "general-mobility", "category": "mobility", "level": 2, "steps": [5, 6, 17],
         "name_en": "General Mobility", "name_es": "Movilidad General",
         "description_en": "Free your hips and legs with kicks and wall extensions.",
         "description_es": "Libera caderas y piernas con patadas y extensiones en la pared.",
     },
     {
-        "slug": "hip-flexibility", "category": "flexibility", "steps": [10, 12, 13, 19],
+        "slug": "hip-flexibility", "category": "flexibility", "level": 2, "steps": [10, 12, 13, 19],
         "name_en": "Hip Flexibility", "name_es": "Flexibilidad de Caderas",
         "description_en": "Open the front of your hips: flexion, lunges and psoas pulses.",
         "description_es": "Abre la parte delantera de la cadera: flexión, estocadas y pulsos de psoas.",
     },
     {
-        "slug": "hip-opening", "category": "flexibility", "steps": [14, 15, 18],
+        "slug": "hip-opening", "category": "flexibility", "level": 2, "steps": [14, 15, 18],
         "name_en": "Hip Opening", "name_es": "Apertura de Caderas",
         "description_en": "Pancake and supported wall stretches to open your hips.",
         "description_es": "Pancake y estiramientos apoyados en la pared para abrir la cadera.",
     },
     {
-        "slug": "hamstrings", "category": "flexibility", "steps": [11, 16, 20],
+        "slug": "hamstrings", "category": "flexibility", "level": 2, "steps": [11, 16, 20],
         "name_en": "Hamstrings & Posterior Chain", "name_es": "Isquiotibiales y Cadena Posterior",
         "description_en": "Release the back of your legs, from standing to the wall.",
         "description_es": "Suelta la parte de atrás de las piernas, de pie y en la pared.",
     },
     {
-        "slug": "glute-strength", "category": "strength", "steps": [7, 8, 9],
+        "slug": "glute-strength", "category": "strength", "level": 1, "steps": [7, 8, 9],
         "name_en": "Glute Strength & Control", "name_es": "Fuerza y Control de Glúteos",
         "description_en": "Activate your glutes and build control from the hips.",
         "description_es": "Activa tus glúteos y construye control desde la cadera.",
@@ -155,8 +167,8 @@ ROUTINES: list[dict] = [
 # PROGRAM_DAILY_PACING is on, the same switch the Morning program uses).
 FREE_WEEK: dict = {
     "slug": "week1",
-    "name_en": "Week 1 · Free trial",
-    "name_es": "Semana 1 · Prueba gratis",
+    "name_en": "Your first week",
+    "name_es": "Tu primera semana",
     "subtitle_en": "A different session each day to build a consistent routine.",
     "subtitle_es": "Una sesión diferente cada día para crear una rutina constante.",
     "days": [
@@ -255,7 +267,11 @@ def guided_view(
                 continue
             session = _session(r, cat["slug"], by_order, serialise, is_unlocked)
             if session is not None:
-                routines.append({"slug": r["slug"], **text(r, "name", "description"), **session})
+                level = r.get("level", 1)
+                if _LEVEL_PREMIUM.get(level, True):
+                    session["premium"] = True
+                    session["unlocked"] = session["unlocked"] and has_premium
+                routines.append({"slug": r["slug"], "level": level, **text(r, "name", "description"), **session})
         categories.append({
             "slug": cat["slug"],
             "icon": cat["icon"],
@@ -263,6 +279,9 @@ def guided_view(
             "intro_playback_id": intro_for(cat["slug"]),
             **text(cat, "name", "tagline", "card", "focus"),
             "routines": routines,
+            "levels": [
+                {**lv, "unlocked": has_premium or not lv["premium"]} for lv in LEVELS
+            ],
         })
 
     days = []

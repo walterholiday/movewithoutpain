@@ -47,8 +47,9 @@ LEVELS = [
                           (3, "right"), (3, "left"), (6, "right"), (6, "left"), 10]},
             "feet-ankles": {5: [], 10: []},
             "hamstrings": {5: [1, 10, (11, "right"), (11, "left"), 7],
+                           # No exercise twice in one option (Brig, 2026-12-09).
                            10: [1, 10, (11, "right"), (11, "left"), (5, "right"), (5, "left"),
-                                7, 10, (11, "right"), (11, "left")]},
+                                7, (12, "right"), (12, "left"), 14]},
         },
     },
     {

@@ -177,6 +177,12 @@ def exercise_unlocked(exercise, *, gated: bool, premium: bool, grandfathered: bo
     return bool(grandfathered and getattr(exercise, "in_v1_library", False))
 
 
+def _timer_seconds(order) -> int:
+    from guided import STEP_SECONDS  # local import: guided imports paths, which imports models
+
+    return STEP_SECONDS.get(order, 60)
+
+
 def public_exercise(exercise, unlocked: bool) -> dict:
     """Serialise an exercise, stripping video identifiers when it is locked."""
     data = {
@@ -189,6 +195,9 @@ def public_exercise(exercise, unlocked: bool) -> dict:
         "description_es": exercise.description_es,
         "reps_or_time_en": exercise.reps_or_time_en,
         "reps_or_time_es": exercise.reps_or_time_es,
+        # Seconds on the timer when the exercise is started on its own (2026-12-09:
+        # every exercise has a timer). Same table as the guided routines.
+        "timer_s": _timer_seconds(exercise.order),
         "tips_en": exercise.tips_en,
         "tips_es": exercise.tips_es,
         "youtube_video_id": exercise.youtube_video_id,

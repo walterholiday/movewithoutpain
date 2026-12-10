@@ -218,6 +218,8 @@ class ExerciseResponse(BaseModel):
     neuro_tag: Optional[str] = None
     neuro_why_en: Optional[str] = None
     neuro_why_es: Optional[str] = None
+    # Seconds on the timer when the exercise is started on its own.
+    timer_s: int = 60
 
 class TodayResponse(BaseModel):
     date: str
