@@ -31,6 +31,7 @@ from typing import Callable, Optional
 from paths import INTRO_VIDEOS
 from programs import daily_pacing
 from flex_program import flex_view
+from flex_hip_routines import flex_hip_routines
 from mobility_program import mobility_view
 
 GUIDED_API_VERSION = 5
@@ -272,6 +273,11 @@ def guided_view(
                     session["premium"] = True
                     session["unlocked"] = session["unlocked"] and has_premium
                 routines.append({"slug": r["slug"], "level": level, **text(r, "name", "description"), **session})
+        if cat["slug"] == "flexibility":
+            # Sandy, 2026-12-16 (ENGLISH.png): Hips 5 min and Hips 10 min.
+            # Own cards, so the existing Hips 5/10 options on this category and
+            # on the Mobility Routine stay as they are. See flex_hip_routines.py.
+            routines = flex_hip_routines() + routines
         categories.append({
             "slug": cat["slug"],
             "icon": cat["icon"],
