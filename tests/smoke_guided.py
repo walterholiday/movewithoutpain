@@ -123,6 +123,8 @@ with TestClient(main.app) as client:
           all(len({s["exercise"]["hls_url"] for s in o["steps"]}) == o["minutes"] for o in full.values()))
     check("flex clips: step = clip length",
           [s["duration_s"] for s in full[5]["steps"]] == [110, 65, 64, 66, 66] and full[5]["duration_s"] == 371)
+    fc.FLEX_PLAYBACK_IDS["battement-1"]["seconds"] = 31
+    check("flex clips: a short clip loops to one minute", flex_hips()[10]["steps"][7]["duration_s"] == 60)
     check("flex clips: circles named after the hip, parts 1 and 2",
           [(s["exercise"]["name_en"], s["part"]) for s in full[10]["steps"][1:3]] == [("Hip Circles", "1"), ("Hip Circles", "2")])
     check("flex clips: free and unlocked", all(o["unlocked"] and not o["premium"] for o in full.values()))

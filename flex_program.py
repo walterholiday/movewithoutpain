@@ -14,7 +14,7 @@ the left leg as two separate minutes:
     (12, "right")  -> Exercise 12, right leg, 1 minute
 
 A string step is one of Félix's own clips (flex_clips.py) and lasts as long as the
-clip. Level 1 Hips is Sandy's map of 2026-12-16. Until every clip in a list is
+clip, or a minute if the clip is shorter. Level 1 Hips is Sandy's map of 2026-12-16. Until every clip in a list is
 uploaded, the option in `until_uploaded` is served in its place.
 
 Shoulders is on the same map with no list yet ("Working on that !!!"), so Level 1

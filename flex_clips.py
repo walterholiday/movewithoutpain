@@ -6,7 +6,8 @@
 The lists are Level 1 of the Flexibility Routine (flex_program.LEVELS). A step
 that is a string is a clip from here, played straight from public Mux HLS like
 the Mobility Routine. A step lasts as long as its clip, because each clip has its
-own on-screen timer and the two should end together.
+own on-screen timer and the two should end together. The battement clips have no
+timer and run about 30 seconds, so they loop until the minute is up (MIN_SECONDS).
 
 The map needs 11 different clips and Félix sent 11 files. Six are already on Mux
 for the Mobility Routine and are reused; the other five are uploaded by
@@ -86,6 +87,9 @@ CLIPS: dict = {
 # Synthetic exercise ids, clear of the library's and of Mobility's 9000 block.
 _ID_BASE = 9100
 
+# A shorter clip loops to fill the minute.
+MIN_SECONDS = 60
+
 
 def _video(key: str) -> Optional[tuple]:
     """(public playback id, seconds), or None while the clip is not uploaded."""
@@ -119,7 +123,7 @@ def step(key: str, unlocked: bool) -> dict:
             "unlocked": unlocked,
             "hls_url": f"https://stream.mux.com/{pid}.m3u8" if unlocked else None,
         },
-        "duration_s": seconds,
+        "duration_s": max(seconds, MIN_SECONDS),
         "side": None,
         "part": clip.get("part"),
     }
