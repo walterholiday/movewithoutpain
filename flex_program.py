@@ -13,6 +13,13 @@ the left leg as two separate minutes:
     3              -> Exercise 3, 1 minute
     (12, "right")  -> Exercise 12, right leg, 1 minute
 
+A string step is one of Félix's own clips (flex_clips.py) and lasts as long as the
+clip, or a minute if the clip is shorter. Level 1 Hips is Sandy's map of 2026-12-16. Until every clip in a list is
+uploaded, the option in `until_uploaded` is served in its place.
+
+Shoulders is on the same map with no list yet ("Working on that !!!"), so Level 1
+shows it as "Coming soon".
+
 Feet & Ankles has no exercises yet: none of the 20 filmed exercises is for the
 feet or ankles. Its options are empty lists, so the app shows the area as
 "Coming soon" until Félix films them; adding their orders here turns it on with
@@ -30,9 +37,11 @@ from __future__ import annotations
 
 from typing import Callable, Optional, Union
 
+import flex_clips
+
 STEP_SECONDS = 60
 
-Step = Union[int, tuple]
+Step = Union[int, tuple, str]
 
 LEVELS = [
     {
@@ -40,16 +49,23 @@ LEVELS = [
         "name_en": "Beginner", "name_es": "Principiante",
         "premium": False,
         "areas": {
-            # Sandy's mockup: Pelvic Tilts, Hip Circles, Knee to Shoulder,
-            # Back Extension to the Side, Glute Kick.
-            "hips": {5: [1, 2, 4, 3, 6],
-                     10: [1, (2, "right"), (2, "left"), (4, "right"), (4, "left"),
-                          (3, "right"), (3, "left"), (6, "right"), (6, "left"), 10]},
+            # Sandy's map of 2026-12-16, in her order.
+            "hips": {5: ["anteversion", "low-lunge-1", "low-lunge-2", "high-lunge-1", "high-lunge-2"],
+                     10: ["hip-rotation", "hip-circles-1", "hip-circles-2", "low-lunge-1", "low-lunge-2",
+                          "high-lunge-1", "high-lunge-2", "battement-1", "battement-2", "wall-opening"]},
+            "shoulders": {5: []},
             "feet-ankles": {5: [], 10: []},
             "hamstrings": {5: [1, 10, (11, "right"), (11, "left"), 7],
                            # No exercise twice in one option (Brig, 2026-12-09).
                            10: [1, 10, (11, "right"), (11, "left"), (5, "right"), (5, "left"),
                                 7, (12, "right"), (12, "left"), 14]},
+        },
+        "until_uploaded": {
+            # Sandy's mockup of 2026-12-02: Pelvic Tilts, Hip Circles, Knee to
+            # Shoulder, Back Extension to the Side, Glute Kick.
+            "hips": {5: [1, 2, 4, 3, 6],
+                     10: [1, (2, "right"), (2, "left"), (4, "right"), (4, "left"),
+                          (3, "right"), (3, "left"), (6, "right"), (6, "left"), 10]},
         },
     },
     {
@@ -87,6 +103,10 @@ AREAS = [
      "name_en": "Hips", "name_es": "Caderas",
      "description_en": "Build mobility and flexibility.",
      "description_es": "Gana movilidad y flexibilidad."},
+    {"slug": "shoulders", "icon": "🙆",
+     "name_en": "Shoulders", "name_es": "Hombros",
+     "description_en": "Release your shoulders and upper back.",
+     "description_es": "Suelta tus hombros y la parte alta de la espalda."},
     {"slug": "feet-ankles", "icon": "🦶",
      "name_en": "Feet & Ankles", "name_es": "Pies y tobillos",
      "description_en": "Improve balance and range of motion.",
@@ -100,7 +120,7 @@ AREAS = [
 DURATIONS = (5, 10)
 
 
-def _parse(step: Step) -> tuple:
+def _parse(step: Union[int, tuple]) -> tuple:
     return (step, None) if isinstance(step, int) else (step[0], step[1])
 
 
@@ -116,10 +136,14 @@ def flex_view(
         level_open = has_premium or not lvl["premium"]
         areas = []
         for area in AREAS:
+            if area["slug"] not in lvl["areas"]:
+                continue
             options = []
             for minutes in DURATIONS:
-                option = _option(lvl["areas"].get(area["slug"], {}).get(minutes, []),
-                                 by_order, serialise, is_unlocked)
+                steps = lvl["areas"][area["slug"]].get(minutes, [])
+                if any(isinstance(s, str) and not flex_clips.ready(s) for s in steps):
+                    steps = lvl.get("until_uploaded", {}).get(area["slug"], {}).get(minutes, [])
+                option = _option(steps, level_open, by_order, serialise, is_unlocked)
                 if option is None:
                     continue
                 option["minutes"] = minutes
@@ -146,24 +170,29 @@ def flex_view(
     }
 
 
-def _option(steps: list, by_order: dict, serialise, is_unlocked) -> Optional[dict]:
+def _option(steps: list, level_open: bool, by_order: dict, serialise, is_unlocked) -> Optional[dict]:
     """A playable option, or None when an exercise is missing from the database.
     An area with no exercises yet returns no options ("Coming soon")."""
     if not steps:
         return None
-    parsed = [_parse(s) for s in steps]
-    rows = [by_order.get(n) for n, _ in parsed]
-    if any(r is None for r in rows):
-        return None
+    built, premium, unlocked = [], False, True
+    for step in steps:
+        if isinstance(step, str):
+            built.append(flex_clips.step(step, level_open))
+            continue
+        order, side = _parse(step)
+        row = by_order.get(order)
+        if row is None:
+            return None
+        premium = premium or getattr(row, "tier", "free") == "premium"
+        unlocked = unlocked and is_unlocked(row)
+        built.append({"exercise": serialise(row), "duration_s": STEP_SECONDS, "side": side})
     return {
         "category": "flexibility",
         "intro_playback_id": None,
-        "duration_s": STEP_SECONDS * len(rows),
-        "exercise_count": len(rows),
-        "premium": any(getattr(r, "tier", "free") == "premium" for r in rows),
-        "unlocked": all(is_unlocked(r) for r in rows),
-        "steps": [
-            {"exercise": serialise(r), "duration_s": STEP_SECONDS, "side": side}
-            for (_, side), r in zip(parsed, rows)
-        ],
+        "duration_s": sum(s["duration_s"] for s in built),
+        "exercise_count": len(built),
+        "premium": premium,
+        "unlocked": unlocked,
+        "steps": built,
     }
