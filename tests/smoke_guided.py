@@ -29,6 +29,11 @@ def check(name, cond):
         failures.append(name)
 
 
+import flex_clips as fc  # noqa: E402
+
+# Start with none of Félix's Flexibility clips uploaded, whatever is committed.
+fc.FLEX_PLAYBACK_IDS.clear()
+
 with TestClient(main.app) as client:
     free = {"X-Device-Id": "smoke-device-1", "X-MWP-Api": "5"}
     r = client.get("/guided", headers=free)
@@ -74,10 +79,12 @@ with TestClient(main.app) as client:
     fp = g["flex_program"]
     check("flex: three levels", [l["level"] for l in fp["levels"]] == [1, 2, 3])
     l1 = {a["slug"]: a for a in fp["levels"][0]["areas"]}
-    check("flex: areas hips, feet-ankles, hamstrings", list(l1) == ["hips", "feet-ankles", "hamstrings"])
+    check("flex: level 1 areas", list(l1) == ["hips", "shoulders", "feet-ankles", "hamstrings"])
+    check("flex: shoulders coming soon, level 1 only", l1["shoulders"]["options"] == []
+          and all("shoulders" not in [a["slug"] for a in l["areas"]] for l in fp["levels"][1:]))
     check("flex: feet & ankles has no options yet", l1["feet-ankles"]["options"] == [])
     hips5 = l1["hips"]["options"][0]
-    check("flex: hips 5 min = 1,2,4,3,6", hips5["minutes"] == 5 and orders(hips5) == [1, 2, 4, 3, 6])
+    check("flex: hips 5 min = 1,2,4,3,6 until the clips are uploaded", hips5["minutes"] == 5 and orders(hips5) == [1, 2, 4, 3, 6])
     check("flex: every step 60 s", all(s["duration_s"] == 60 for s in hips5["steps"]))
     hips10 = l1["hips"]["options"][1]
     check("flex: hips 10 min has 10 steps", hips10["minutes"] == 10 and len(hips10["steps"]) == 10 and hips10["duration_s"] == 600)
@@ -90,6 +97,37 @@ with TestClient(main.app) as client:
     check("flex: 5 min = 5 steps, 10 min = 10 steps", all(len(o["steps"]) == o["minutes"] for o in every))
     check("flex: no exercise twice in one option",
           all(len({(st["exercise"]["order"], st["side"]) for st in o["steps"]}) == len(o["steps"]) for o in every))
+    # Sandy's map (2026-12-16): Level 1 Hips switches to Félix's clips once they are on Mux.
+    new_clips = [k for k, c in fc.CLIPS.items() if "file" in c]
+    check("flex clips: five to upload, six reused", len(new_clips) == 5 and len(fc.CLIPS) == 11)
+
+    def flex_hips(headers=free):
+        view = client.get("/guided", headers=headers).json()["flex_program"]
+        return {o["minutes"]: o for o in view["levels"][0]["areas"][0]["options"]}
+
+    def clip_keys(o):
+        return [list(fc.CLIPS)[s["exercise"]["id"] - fc._ID_BASE] for s in o["steps"]]
+
+    for k in ("high-lunge-1", "high-lunge-2"):
+        fc.FLEX_PLAYBACK_IDS[k] = {"id": f"pid-{k}", "seconds": 66}
+    partial = flex_hips()
+    check("flex clips: 5 min switches on its own, 10 min waits for its clips",
+          clip_keys(partial[5]) == ["anteversion", "low-lunge-1", "low-lunge-2", "high-lunge-1", "high-lunge-2"]
+          and orders(partial[10])[0] == 1)
+    fc.FLEX_PLAYBACK_IDS.update({k: {"id": f"pid-{k}", "seconds": 66} for k in new_clips})
+    full = flex_hips()
+    check("flex clips: 10 min in Sandy's order", clip_keys(full[10]) == [
+        "hip-rotation", "hip-circles-1", "hip-circles-2", "low-lunge-1", "low-lunge-2",
+        "high-lunge-1", "high-lunge-2", "battement-1", "battement-2", "wall-opening"])
+    check("flex clips: every step has its own stream",
+          all(len({s["exercise"]["hls_url"] for s in o["steps"]}) == o["minutes"] for o in full.values()))
+    check("flex clips: step = clip length",
+          [s["duration_s"] for s in full[5]["steps"]] == [110, 65, 64, 66, 66] and full[5]["duration_s"] == 371)
+    check("flex clips: circles named after the hip, parts 1 and 2",
+          [(s["exercise"]["name_en"], s["part"]) for s in full[10]["steps"][1:3]] == [("Hip Circles", "1"), ("Hip Circles", "2")])
+    check("flex clips: free and unlocked", all(o["unlocked"] and not o["premium"] for o in full.values()))
+    check("flex clips: stream withheld when locked", fc.step("high-lunge-1", False)["exercise"]["hls_url"] is None)
+    fc.FLEX_PLAYBACK_IDS.clear()
     check("daily_pacing reported", isinstance(g["daily_pacing"], bool))
     # Mobility Routine (Sandy, 2026-12-04): hidden options until the clips are on Mux.
     import mobility_program as mp
