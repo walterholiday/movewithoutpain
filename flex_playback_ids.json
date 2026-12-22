@@ -1,1 +1,22 @@
-{}
+{
+  "battement-1": {
+    "id": "tbM7ERTcaho46z9jTR9FVGOcnGzUz5XnGWvSGqT9sn00",
+    "seconds": 31
+  },
+  "battement-2": {
+    "id": "fLUC01BspIBFvfWjkTfVtvLl9016Fpva7mbfy98JQ4Pzg",
+    "seconds": 28
+  },
+  "high-lunge-1": {
+    "id": "OpB3vR1LLCP77Parug1bPrLxCS7TvZKlvGQRE5nex6Y",
+    "seconds": 65
+  },
+  "high-lunge-2": {
+    "id": "7oFhphJaewDZVerTosdrPNvivTrI6WOC3Hupjy2RaEQ",
+    "seconds": 68
+  },
+  "wall-opening": {
+    "id": "lDPBlzLuuHVWDBxNejYAMWwnFXFMMpxfnDM7jwDa2a4",
+    "seconds": 67
+  }
+}
