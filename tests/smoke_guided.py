@@ -43,7 +43,7 @@ with TestClient(main.app) as client:
     check("three categories in order", [c["slug"] for c in g["categories"]] == ["mobility", "flexibility", "strength"])
     check("flexibility lists 'stretches'", cats["flexibility"]["exercise_category"] == "stretches")
     routines = {r["slug"]: r for c in g["categories"] for r in c["routines"]}
-    check("six routines", len(routines) == 6)
+    check("eight routines", len(routines) == 8)
     orders = lambda r: [s["exercise"]["order"] for s in r["steps"]]
     check("Hip Mobility = 1,2,3,4", orders(routines["hip-mobility"]) == [1, 2, 3, 4])
     check("General Mobility = 5,6,17", orders(routines["general-mobility"]) == [5, 6, 17])
@@ -51,6 +51,67 @@ with TestClient(main.app) as client:
     check("Hip Opening = 14,15,18", orders(routines["hip-opening"]) == [14, 15, 18])
     check("Hamstrings = 11,16,20", orders(routines["hamstrings"]) == [11, 16, 20])
     check("Glute Strength = 7,8,9", orders(routines["glute-strength"]) == [7, 8, 9])
+    # Sandy, 2026-12-16: two hip lists on Flexibility, beside the routines above.
+    flex_slugs = [r["slug"] for r in cats["flexibility"]["routines"]]
+    check("new hip routines lead Flexibility level 1",
+          flex_slugs[:2] == ["hips-5", "hips-10"] and routines["hips-5"]["level"] == 1)
+    check("new hip routines are not on Mobility",
+          "hips-5" not in [r["slug"] for r in cats["mobility"]["routines"]]
+          and "hips-10" not in [r["slug"] for r in cats["mobility"]["routines"]])
+    def step_names(routine):
+        return [(s["exercise"]["name_en"], s.get("part"), s["duration_s"]) for s in routine["steps"]]
+    check("hips 5 min order and 60s steps", step_names(routines["hips-5"]) == [
+        ("Rotation & Anteversion", None, 60),
+        ("Low Lunge", "1", 60),
+        ("Low Lunge", "2", 60),
+        ("High Lunge", "1", 60),
+        ("High Lunge", "2", 60),
+    ])
+    check("hips 10 min order and 60s steps", step_names(routines["hips-10"]) == [
+        ("Hip Rotation", None, 60),
+        ("Hip Circles", "1", 60),
+        ("Hip Circles", "2", 60),
+        ("Low Lunge", "1", 60),
+        ("Low Lunge", "2", 60),
+        ("High Lunge", "1", 60),
+        ("High Lunge", "2", 60),
+        ("Lying Leg Raise (Battement)", "1", 60),
+        ("Lying Leg Raise (Battement)", "2", 60),
+        ("Wall Hip Opening", None, 60),
+    ])
+    check("hips 5 is 5 min, hips 10 is 10 min, no intro",
+          routines["hips-5"]["duration_s"] == 300 and routines["hips-5"]["exercise_count"] == 5
+          and routines["hips-10"]["duration_s"] == 600 and routines["hips-10"]["exercise_count"] == 10
+          and routines["hips-5"]["intro_playback_id"] is None
+          and routines["hips-10"]["intro_playback_id"] is None)
+    check("new hip steps have positive durations",
+          all(s["duration_s"] > 0 for s in routines["hips-5"]["steps"] + routines["hips-10"]["steps"])
+          and routines["hips-5"]["duration_s"] > 0 and routines["hips-10"]["duration_s"] > 0)
+    baja1 = routines["hips-5"]["steps"][1]["exercise"]
+    baja2 = routines["hips-5"]["steps"][2]["exercise"]
+    rota = routines["hips-10"]["steps"][0]["exercise"]
+    check("Estocada baja 1 and 2 reuse mobility clips 9008 and 9009",
+          baja1["id"] == 9008 and baja2["id"] == 9009
+          and baja1["name_es"] == "Estocada baja" and baja2["name_es"] == "Estocada baja"
+          and baja1["video_status"] == "ready" and baja1["hls_url"]
+          and baja1["hls_url"].startswith("https://stream.mux.com/") and baja1["hls_url"].endswith(".m3u8")
+          and baja2["hls_url"].startswith("https://stream.mux.com/"))
+    check("Rotación de cadera reuses mobility clip 9001",
+          rota["id"] == 9001 and rota["name_es"] == "Rotación de cadera" and rota["video_status"] == "ready"
+          and rota["hls_url"].startswith("https://stream.mux.com/"))
+    pending = [s["exercise"] for s in routines["hips-5"]["steps"] + routines["hips-10"]["steps"]
+               if s["exercise"]["id"] not in (9001, 9008, 9009)]
+    check("steps without a video are marked placeholders and not playable urls",
+          len(pending) == 3 + 7 and all(
+              e["video_status"] == "placeholder" and e["hls_url"] is None
+              and e["youtube_video_id"] is None and e["mux_playback_id"] is None
+              and e["unlocked"] is True and e["video_file"]
+              for e in pending))
+    check("Spanish titles for the new first and last steps",
+          routines["hips-5"]["steps"][0]["exercise"]["name_es"] == "Rotación-Anteversión"
+          and routines["hips-10"]["steps"][-1]["exercise"]["name_es"] == "Apertura en la pared"
+          and routines["hips-5"]["name_es"] == "Caderas · 5 min"
+          and routines["hips-10"]["name_es"] == "Caderas · 10 min")
     check("free routine unlocked for non-subscriber", routines["hip-mobility"]["unlocked"] is True)
     check("routine with premium exercise locked for non-subscriber",
           routines["general-mobility"]["unlocked"] is False and routines["general-mobility"]["premium"] is True)
@@ -152,7 +213,27 @@ with TestClient(main.app) as client:
     check("mobility: step = clip length", h5["duration_s"] == sum(s["duration_s"] for s in h5["steps"]) and h5["steps"][0]["duration_s"] == 110)
     check("mobility: parts 1/2", [s["part"] for s in h5["steps"]][3:] == ["1", "2"])
     check("mobility: ids unique within option", len({s["exercise"]["id"] for s in h10["steps"]}) == 10)
-    mp.MOBILITY_PLAYBACK_IDS.clear(); mp.MOBILITY_PLAYBACK_IDS.update(saved)
+    check("mobility hips 10 min not replaced",
+          h10["steps"][-1]["exercise"]["name_en"] == "Deep Hip Flexion"
+          and "High Lunge" not in [s["exercise"]["name_en"] for s in h10["steps"]])
+    # The new lists stay on /guided when a clip has no playback id yet.
+    mp.MOBILITY_PLAYBACK_IDS.clear()
+    import flex_hip_routines as fh
+    fh.FLEX_HIP_PLAYBACK_IDS.clear()
+    held = {r["slug"]: r for c in client.get("/guided", headers=free).json()["categories"] for r in c["routines"]}
+    check("hips 5 and 10 still served with no videos uploaded",
+          held["hips-5"]["exercise_count"] == 5 and held["hips-10"]["exercise_count"] == 10
+          and all(s["exercise"]["video_status"] == "placeholder" and s["exercise"]["hls_url"] is None
+                  for s in held["hips-5"]["steps"]))
+    fh.FLEX_HIP_PLAYBACK_IDS["high-lunge-1"] = "pid-alta-1"
+    filled = {r["slug"]: r for c in client.get("/guided", headers=free).json()["categories"] for r in c["routines"]}
+    alta = filled["hips-5"]["steps"][3]["exercise"]
+    check("a flex hip playback id turns that step on",
+          alta["name_en"] == "High Lunge" and alta["video_status"] == "ready"
+          and alta["hls_url"] == "https://stream.mux.com/pid-alta-1.m3u8"
+          and filled["hips-5"]["steps"][0]["exercise"]["video_status"] == "placeholder")
+    fh.FLEX_HIP_PLAYBACK_IDS.clear()
+    mp.MOBILITY_PLAYBACK_IDS.update(saved)
 
     # Paths/today unchanged for older builds.
     r4 = client.get("/paths", headers={"X-Device-Id": "smoke-device-1", "X-MWP-Api": "4"})
